@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antimicrobial Resistance (AMR) High-Fidelity Exploration | BioCrest AI</title>
+    
+    <!-- External Engines & Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Typography & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-base: #020308;
+            --panel-bg: rgba(6, 8, 18, 0.85);
+            --border-glow: rgba(0, 255, 204, 0.2);
+            --neon-cyan: #00ffcc;
+            --neon-rose: #ff0055;
+            --neon-purple: #a855f7;
+            --neon-yellow: #facc15;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --glass-blur: blur(25px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-base);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: var(--text-primary);
+        }
+
+        /* 3D WebGL Viewport Container */
+        #webgl-viewport {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* 3D Coordinated Labels Container */
+        #labels-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        /* Coordinated 3D floating tag design */
+        .anatomy-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            opacity: 0.85;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: opacity 0.3s, transform 0.2s;
+        }
+
+        .anatomy-label:hover {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.05);
+        }
+
+        .label-point {
+            width: 8px;
+            height: 8px;
+            background-color: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #fff;
+            margin-bottom: 6px;
+            position: relative;
+        }
+
+        .label-point::after {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            top: -5px;
+            left: -5px;
+            animation: pulse-ring 2s infinite ease-out;
+        }
+
+        .label-text {
+            background: rgba(4, 6, 14, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 0.25rem 0.6rem;
+            border-radius: 6px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            color: #fff;
+        }
+
+        /* Custom color classes for tags */
+        .anatomy-label.cyan .label-point { background-color: var(--neon-cyan); box-shadow: 0 0 10px var(--neon-cyan); }
+        .anatomy-label.cyan .label-text { border-color: var(--neon-cyan); color: var(--neon-cyan); }
+        .anatomy-label.rose .label-point { background-color: var(--neon-rose); box-shadow: 0 0 10px var(--neon-rose); }
+        .anatomy-label.rose .label-text { border-color: var(--neon-rose); color: var(--neon-rose); }
+        .anatomy-label.purple .label-point { background-color: var(--neon-purple); box-shadow: 0 0 10px var(--neon-purple); }
+        .anatomy-label.purple .label-text { border-color: var(--neon-purple); color: var(--neon-purple); }
+        .anatomy-label.yellow .label-point { background-color: var(--neon-yellow); box-shadow: 0 0 10px var(--neon-yellow); }
+        .anatomy-label.yellow .label-text { border-color: var(--neon-yellow); color: var(--neon-yellow); }
+
+        /* Unified Premium Layout Layer */
+        .app-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: grid;
+            grid-template-columns: 410px 1fr 440px;
+            padding: 1.5rem;
+            gap: 1.5rem;
+        }
+
+        .interactive-element {
+            pointer-events: auto;
+        }
+
+        /* Left Control Panel / Sidebar */
+        .control-panel {
+            background: var(--panel-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border-glow);
+            border-radius: 24px;
+            padding: 2rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            overflow-y: auto;
+            max-height: calc(100vh - 3rem);
+        }
+
+        .control-panel::-webkit-scrollbar {
+            width: 5px;
+        }
+        .control-panel::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+
+        .brand-header {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 1.2rem;
+        }
+
+        .brand-header h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.6rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #ffffff 40%, var(--neon-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .brand-header .subtitle {
+            font-size: 0.75rem;
+            color: var(--neon-cyan);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-top: 0.25rem;
+            font-weight: 600;
+        }
+
+        .brand-header p.intro {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-top: 0.8rem;
+            line-height: 1.5;
+        }
+
+        /* Interactive Pathway List */
+        .pathway-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .pathway-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 1.1rem;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+        }
+
+        .pathway-card:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(0, 255, 204, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .pathway-card.active {
+            background: rgba(0, 255, 204, 0.05);
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.1);
+        }
+
+        .pathway-card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 15%;
+            height: 70%;
+            width: 4px;
+            background: transparent;
+            border-radius: 0 4px 4px 0;
+            transition: background 0.3s;
+        }
+
+        .pathway-card.active::before {
+            background: var(--neon-cyan);
+        }
+
+        .pathway-card h3 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            margin-bottom: 0.4rem;
+        }
+
+        .pathway-card h3 i {
+            color: var(--neon-cyan);
+            font-size: 1rem;
+        }
+
+        .pathway-card p {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        /* Middle Area & Interactive Controller Map */
+        .viewport-space {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 0;
+        }
+
+        /* Top Bar Indicators */
+        .system-indicators {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .indicator-pill {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.05);
+            padding: 0.5rem 1rem;
+            border-radius: 30px;
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .indicator-pill span.pulse {
+            width: 8px;
+            height: 8px;
+            background: var(--neon-cyan);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--neon-cyan);
+            animation: pulse-glow 1.5s infinite alternate;
+        }
+
+        /* Diagnostic / Popout Detail Box */
+        .diagnostic-panel {
+            background: var(--panel-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border-glow);
+            border-radius: 24px;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            overflow-y: auto;
+            max-height: calc(100vh - 3rem);
+            transform: translateX(50px);
+            opacity: 0;
+            transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .diagnostic-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+        .diagnostic-panel::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+        }
+
+        .diagnostic-panel.visible {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .section-tag {
+            align-self: flex-start;
+            background: rgba(0, 255, 204, 0.1);
+            border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            letter-spacing: 1px;
+        }
+
+        .diagnostic-panel h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+
+        .diagnostic-panel p.description {
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: var(--text-secondary);
+        }
+
+        .biomimetic-data-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+        }
+
+        .data-stat-card {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 1rem;
+        }
+
+        .data-stat-card h4 {
+            font-size: 0.8rem;
+            color: var(--neon-cyan);
+            text-transform: uppercase;
+            margin-bottom: 0.4rem;
+            letter-spacing: 0.5px;
+        }
+
+        .data-stat-card p {
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: var(--text-primary);
+        }
+
+        /* Immune Modulation Specialized Warning */
+        .immune-alert {
+            background: rgba(255, 0, 85, 0.04);
+            border: 1px dashed rgba(255, 0, 85, 0.3);
+            border-radius: 16px;
+            padding: 1.2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .immune-header {
+            color: var(--neon-rose);
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .immune-alert p {
+            font-size: 0.8rem;
+            line-height: 1.4;
+            color: #fda4af;
+        }
+
+        /* Analytic Chart Toggle Trigger Button */
+        .dashboard-toggle-btn {
+            background: linear-gradient(135deg, var(--neon-cyan), #00b399);
+            color: #03050c;
+            border: none;
+            padding: 0.9rem 1.8rem;
+            border-radius: 14px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            box-shadow: 0 10px 25px rgba(0, 255, 204, 0.3);
+            transition: all 0.3s;
+        }
+
+        .dashboard-toggle-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(0, 255, 204, 0.55);
+        }
+
+        /* Minimalistic, Scroll-free Modal Overlay for Global Analytics */
+        .modal-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(3, 5, 12, 0.93);
+            backdrop-filter: blur(25px);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-content {
+            background: #060914;
+            border: 1px solid var(--border-glow);
+            width: 92%;
+            max-width: 1000px;
+            border-radius: 24px;
+            padding: 2rem;
+            box-shadow: 0 35px 80px rgba(0,0,0,0.85);
+            position: relative;
+            max-height: 95vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            background: rgba(255,255,255,0.05);
+            border: none;
+            color: #fff;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background 0.3s;
+            z-index: 10;
+        }
+
+        .modal-close:hover {
+            background: rgba(255,255,255,0.15);
+        }
+
+        .modal-header {
+            margin-bottom: 1.25rem;
+        }
+
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .chart-wrapper {
+            background: rgba(255,255,255,0.01);
+            border: 1px solid rgba(255,255,255,0.04);
+            border-radius: 16px;
+            padding: 1.2rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 0;
+        }
+
+        .chart-wrapper h3 {
+            font-size: 0.95rem;
+            font-family: 'Space Grotesk', sans-serif;
+            margin-bottom: 0.8rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .canvas-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            min-height: 220px;
+            max-height: 280px;
+        }
+
+        /* Micro Animation Sequences */
+        @keyframes pulse-glow {
+            0% { transform: scale(0.9); opacity: 0.6; }
+            100% { transform: scale(1.1); opacity: 1; }
+        }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.5); opacity: 1; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+
+        /* Responsiveness Adaptation */
+        @media(max-width: 1200px) {
+            .app-overlay {
+                grid-template-columns: 1fr;
+                overflow-y: auto;
+                pointer-events: auto;
+            }
+            .interactive-element {
+                pointer-events: auto;
+            }
+            .control-panel, .diagnostic-panel {
+                max-height: none;
+            }
+            .chart-grid {
+                grid-template-columns: 1fr;
+                overflow-y: auto;
+            }
+            .modal-content {
+                overflow-y: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Spatial Interactive Engine Canvas -->
+    <div id="webgl-viewport"></div>
+
+    <!-- 3D Overlay Labels Matrix -->
+    <div id="labels-overlay"></div>
+
+    <!-- Interface Control Panels -->
+    <div class="app-overlay">
+        
+        <!-- Left Wing: Core Architecture Controls -->
+        <div class="control-panel interactive-element">
+            <header class="brand-header">
+                <h1>BioCrest AI</h1>
+                <div class="subtitle">Antimicrobial Engine</div>
+                <p class="intro">An interactive high-profile model exploring the micro-biological mechanisms of bacterial defense adaptation and structural subversion tactics.</p>
+            </header>
+
+            <div class="pathway-list">
+                <div class="pathway-card" data-mechanism="efflux">
+                    <h3><i class="fa-solid fa-share-from-square"></i> Efflux Pumps Activation</h3>
+                    <p>Active transmembrane ejector proteins that forcefully evacuate antibiotic substances out of cytoplasm pathways.</p>
+                </div>
+                <div class="pathway-card" data-mechanism="inactivation">
+                    <h3><i class="fa-solid fa-scissors"></i> Enzyme Inactivation</h3>
+                    <p>Production of biocatalysts (e.g., β-lactamases) that dynamically slice and destroy chemical structures of incoming medicines.</p>
+                </div>
+                <div class="pathway-card" data-mechanism="inhibition">
+                    <h3><i class="fa-solid fa-ban"></i> Uptake Inhibition</h3>
+                    <p>Downregulation or mutation of selective outer-membrane porin gates, blocking molecular entry entirely.</p>
+                </div>
+                <div class="pathway-card" data-mechanism="alteration">
+                    <h3><i class="fa-solid fa-shuffle"></i> Target Alteration</h3>
+                    <p>Structural mutations in target molecules (e.g., ribosomes or enzymes) that prevent antibiotics from finding their binding sites.</p>
+                </div>
+                <div class="pathway-card" data-mechanism="cellwall">
+                    <h3><i class="fa-solid fa-shield-virus"></i> Membrane Modification</h3>
+                    <p>Remodeling and hardening of the lipid bilayer and cell-wall proteins to repel electrostatic medication bonds.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Column: Direct Environmental Controllers -->
+        <div class="viewport-space">
+            <div class="system-indicators">
+                <div class="indicator-pill">
+                    <span class="pulse"></span>
+                    <span style="color: #94a3b8; font-weight: 500;">LIVE SPATIAL VIEWPORT</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Button Trigger -->
+            <button class="dashboard-toggle-btn interactive-element" onclick="toggleAnalytics(true)">
+                <i class="fa-solid fa-chart-line"></i> View Clinical Statistics Dashboard
+            </button>
+        </div>
+
+        <!-- Right Wing: Diagnostic Feedback System -->
+        <div class="diagnostic-panel interactive-element" id="diagnostic-panel">
+            <div class="section-tag" id="panel-tag">Defense Unit Profile</div>
+            <h2 id="panel-title">Pathogen Core</h2>
+            <p class="description" id="panel-description">Select a specific biological target pathway on the left interface pane to trigger focal coordinates and algorithmic diagnostic breakdown.</p>
+            
+            <div class="biomimetic-data-grid">
+                <div class="data-stat-card">
+                    <h4 id="stat1-title">Clinical Mechanism</h4>
+                    <p id="stat1-desc">Diagnostic array inactive.</p>
+                </div>
+                <div class="data-stat-card">
+                    <h4 id="stat2-title">Molecular Pathway</h4>
+                    <p id="stat2-desc">Awaiting coordinate selection.</p>
+                </div>
+            </div>
+
+            <div class="immune-alert">
+                <div class="immune-header">
+                    <i class="fa-solid fa-shield-halved"></i> Host Immune Modulation impact
+                </div>
+                <p id="panel-immune">System ready for immunological synthesis.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analytics Dashboard Modal (Scroll-free, Grid Structured) -->
+    <div class="modal-overlay" id="analytics-modal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="toggleAnalytics(false)">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="modal-header">
+                <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 1.6rem;">
+                    <i class="fa-solid fa-chart-bar" style="color: var(--neon-cyan);"></i> Global Epidemiological Dataset
+                </h2>
+                <p style="color: var(--text-secondary); margin-top: 0.25rem; font-size: 0.85rem;">Official estimates compiled from *The Lancet* GRAM Report and World Health Organization projections.</p>
+            </div>
+            
+            <div class="chart-grid">
+                <div class="chart-wrapper">
+                    <h3><i class="fa-solid fa-skull-crossbones" style="color: var(--neon-rose);"></i> Projected Annual AMR Deaths (2050 Forecast)</h3>
+                    <div class="canvas-container">
+                        <canvas id="deathChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <h3><i class="fa-solid fa-dna" style="color: var(--neon-cyan);"></i> Pathogen Resistance Profile Progression</h3>
+                    <div class="canvas-container">
+                        <canvas id="pathogenChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D Scene Initialization & Interaction Scripts -->
+    <script>
+        /**
+         * Clinical Metadata Registry for Interative Elements
+         */
+        const amrDatabase = {
+            efflux: {
+                title: "Drug Efflux Pump Assembly",
+                tag: "Active Clearance Matrix",
+                desc: "Active transmembrane transporter systems physically embedded within the cell wall structures. These complex biological rotary engines use proton-motive force or ATP molecular energy pathways to violently capture incoming antibiotics and eject them from the intracellular space.",
+                stat1Title: "Molecular Mechanism",
+                stat1Desc: "Expulsion of tetracyclines, fluoroquinolones, and macrolides before molecular targets can reach active receptor density thresholds.",
+                stat2Title: "Key Proteins Involved",
+                stat2Desc: "Acridines transport networks (AcrAB-TolC efflux complex in Gram-negative bacteria) and multi-drug resistance (MDR) gene family codes.",
+                immune: "Forces rapid cytoplasmic clearance of drugs. Lacking effective internal destruction, bacteria shed fewer cellular structural targets, reducing visual PAMP signals to hunting phagocytes."
+            },
+            inactivation: {
+                title: "Enzymatic Neutralization Matrix",
+                tag: "Biochemical Deconstruction",
+                desc: "A devastating biological defense mechanism where the cell synthesizes and secretes specialized biocatalytic compounds. These proteins interact with incoming antibiotic molecular shapes, altering key atomic groupings or cleaving vital bonds.",
+                stat1Title: "Molecular Mechanism",
+                stat1Desc: "Targeted cleavage of beta-lactam rings (penicillinase enzymes) or structural modification via acetylation, phosphorylation, and adenylation.",
+                stat2Title: "Key Elements",
+                stat2Desc: "Beta-lactamase expressions, aminoglycoside acetyltransferases (AAC), and strategic horizontal plasmid sharing protocols.",
+                immune: "Cleaved fragments of therapeutics trigger localized non-specific tissue inflammation. This dilutes focus from targeting live, replicating bacterial zones."
+            },
+            inhibition: {
+                title: "Uptake Blockade & Channel Shutdown",
+                tag: "Passive Portal Occlusion",
+                desc: "Bacteria regulate the density and configurations of entry tunnels (porins) along their outer walls. In the presence of a persistent antibiotic hazard, genetic switches are flipped to shut down or alter these pathways, closing off molecular access.",
+                stat1Title: "Molecular Mechanism",
+                stat1Desc: "Downregulation of OmpF and OmpC outer porin pathways or absolute loss of structural porin genes, stopping chemical entry.",
+                stat2Title: "Key Structural Target",
+                stat2Desc: "Selective outer membrane protein pore configurations across outer lipid-bilayer matrices.",
+                immune: "Minimized drug penetration prevents early bacterial lysis events. This delays systemic activation of dendritic arrays and major APC recruitment phases."
+            },
+            alteration: {
+                title: "Ribosomal & Target Re-engineering",
+                tag: "Genomic Receptor Mutagenesis",
+                desc: "Through continuous DNA replication cycles under high selective pressures, specific point mutations emerge in gene codes for crucial drug target receptors. The physical target changes shape slightly, preventing chemical ligands from docking, while retaining its normal metabolic functions.",
+                stat1Title: "Molecular Mechanism",
+                stat1Desc: "Conformational morphs within key ribosomal pockets, preventing drug linkage while supporting standard DNA replication pathways.",
+                stat2Title: "Key Structural Targets",
+                stat2Desc: "Binding sites in DNA gyrase, RNA polymerase proteins, and penicillin-binding proteins (PBPs).",
+                immune: "Eliminating ribosomal inhibition protects internal protein synthesis rates, preserving the production of bacterial immunomodulators that proactively block macrophage activation."
+            },
+            cellwall: {
+                title: "Membrane Shell Hardening",
+                tag: "Structural Envelope Plasticity",
+                desc: "Dynamic physical remodeling of outer lipopolysaccharide elements and core membrane structures. This defensive technique changes structural charge barriers to physically repel incoming positively charged molecular formulations.",
+                stat1Title: "Molecular Mechanism",
+                stat1Desc: "Structural envelope modification utilizing electrostatic repulsions, shifting outward surface charge profiles to neutral or positive.",
+                stat2Title: "Key Structural Target",
+                stat2Desc: "Lipid-A structures, outer wall envelopes, peptidoglycan matrix densities.",
+                immune: "The thickened, fortified cell wall acts as a barrier that prevents lysosome-mediated enzymatic digestion by polymorphonuclear neutrophils."
+            }
+        };
+
+        /**
+         * 3D Visualizer WebGL Engine Construction
+         */
+        const viewport = document.getElementById('webgl-viewport');
+        const labelsContainer = document.getElementById('labels-overlay');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020308);
+        scene.fog = new THREE.FogExp2(0x020308, 0.045);
+
+        // Perspective Camera Configuration
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 8.5);
+
+        // WebGL High-Fidelity Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.4;
+        viewport.appendChild(renderer.domElement);
+
+        // Lighting Configuration
+        const ambientLight = new THREE.AmbientLight(0x0b132b, 4.5);
+        scene.add(ambientLight);
+
+        const pointLightLeft = new THREE.PointLight(0x00ffcc, 6, 25);
+        pointLightLeft.position.set(-6, 3, 5);
+        scene.add(pointLightLeft);
+
+        const pointLightRight = new THREE.PointLight(0xff0055, 5, 25);
+        pointLightRight.position.set(6, -3, 3);
+        scene.add(pointLightRight);
+
+        // Core 3D Group Hierarchy
+        const cellSystem = new THREE.Group();
+        scene.add(cellSystem);
+
+        /**
+         * Creating a Highly Realistic, Geometrically Complex Bacterial Cell
+         */
+        
+        // Main cell capsule container (for rotatory offsets)
+        const cellBody = new THREE.Group();
+        cellBody.rotation.z = Math.PI / 4.5;
+        cellSystem.add(cellBody);
+
+        // 1. Double-Layer Capsule Mesh (Outer Cell Wall & Inner Membrane)
+        const outerCapsuleGeo = new THREE.CylinderGeometry(1.2, 1.2, 4.2, 32, 16);
+        const sphereCapGeo = new THREE.SphereGeometry(1.2, 32, 16);
+
+        // Displace vertices to represent realistic organic topology
+        const perturbGeometry = (geo, scale) => {
+            const pos = geo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                let x = pos.getX(i);
+                let y = pos.getY(i);
+                let z = pos.getZ(i);
+                let noise = Math.sin(y * 3.5) * 0.08 + Math.cos(x * 4) * 0.04;
+                pos.setXYZ(i, x + noise * scale, y, z + noise * scale);
+            }
+            geo.computeVertexNormals();
+        };
+
+        perturbGeometry(outerCapsuleGeo, 1);
+        perturbGeometry(sphereCapGeo, 0.8);
+
+        // Build composite organic capsule
+        const capsuleMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x0a2235,
+            roughness: 0.45,
+            metalness: 0.15,
+            transmission: 0.65,
+            thickness: 0.9,
+            transparent: true,
+            opacity: 0.85,
+            clearcoat: 0.5,
+            clearcoatRoughness: 0.3
+        });
+
+        const mainCapsuleBody = new THREE.Mesh(outerCapsuleGeo, capsuleMaterial);
+        cellBody.add(mainCapsuleBody);
+
+        // Dynamic concentric mesh (Cell Wall Grid Overlay)
+        const latticeMaterial = new THREE.MeshBasicMaterial({
+            color: 0x00ffcc,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.1
+        });
+        const meshLattice = new THREE.Mesh(outerCapsuleGeo, latticeMaterial);
+        meshLattice.scale.setScalar(1.05);
+        cellBody.add(meshLattice);
+
+        // Caps to round out capsule cylinder ends
+        const capTop = new THREE.Mesh(sphereCapGeo, capsuleMaterial);
+        capTop.position.y = 2.1;
+        const capBottom = new THREE.Mesh(sphereCapGeo, capsuleMaterial);
+        capBottom.position.y = -2.1;
+        cellBody.add(capTop, capBottom);
+
+        // 2. Ribosomes (Concentric Dot Matrices Floating inside Cytoplasm)
+        const ribosomeCount = 60;
+        const ribosomeGeo = new THREE.SphereGeometry(0.04, 8, 8);
+        const ribosomeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        const ribosomesGroup = new THREE.Group();
+
+        for (let i = 0; i < ribosomeCount; i++) {
+            const rMesh = new THREE.Mesh(ribosomeGeo, ribosomeMat);
+            const r = Math.random() * 0.9;
+            const theta = Math.random() * Math.PI * 2;
+            const h = (Math.random() - 0.5) * 3.6;
+            rMesh.position.set(Math.cos(theta) * r, h, Math.sin(theta) * r);
+            ribosomesGroup.add(rMesh);
+        }
+        cellBody.add(ribosomesGroup);
+
+        // 3. Central Nucleoid (Densely Folded Double Helix Strand Bundle)
+        const dnaGroup = new THREE.Group();
+        const chromosomePoints = [];
+        for (let i = -1.6; i <= 1.6; i += 0.05) {
+            chromosomePoints.push(new THREE.Vector3(
+                Math.sin(i * 9) * 0.35 + Math.cos(i * 4) * 0.1,
+                i,
+                Math.cos(i * 9) * 0.35 + Math.sin(i * 3) * 0.1
+            ));
+        }
+        const helixCurve1 = new THREE.CatmullRomCurve3(chromosomePoints);
+        const helixTubeGeo = new THREE.TubeGeometry(helixCurve1, 100, 0.04, 8, false);
+        const helixMat = new THREE.MeshBasicMaterial({ color: 0xbc70ff, transparent: true, opacity: 0.85 });
+        const primaryStrand = new THREE.Mesh(helixTubeGeo, helixMat);
+        dnaGroup.add(primaryStrand);
+        cellBody.add(dnaGroup);
+
+        // 4. Plasmids (Glowing accessory loop models)
+        const plasmidGroup = new THREE.Group();
+        const plasmidRingGeo = new THREE.TorusGeometry(0.38, 0.02, 8, 36);
+        const plasmidMat = new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.75 });
+        
+        const plasmid1 = new THREE.Mesh(plasmidRingGeo, plasmidMat);
+        plasmid1.position.set(0.65, 1.4, -0.4);
+        plasmid1.rotation.x = Math.PI / 4;
+        
+        const plasmid2 = new THREE.Mesh(plasmidRingGeo, plasmidMat);
+        plasmid2.position.set(-0.55, -1.3, 0.35);
+        plasmid2.rotation.y = Math.PI / 3;
+
+        plasmidGroup.add(plasmid1, plasmid2);
+        cellBody.add(plasmidGroup);
+
+        // 5. Undulating Flagella (Tail appendages extending outward)
+        const flagellumCount = 2;
+        const flagellaCurves = [];
+        const flagellaMeshes = [];
+
+        for (let f = 0; f < flagellumCount; f++) {
+            const fPoints = [];
+            const offsetAngle = (f / flagellumCount) * Math.PI * 2;
+            for (let i = 0; i <= 35; i++) {
+                fPoints.push(new THREE.Vector3(
+                    Math.sin(i * 0.4 + offsetAngle) * 0.1,
+                    -2.1 - (i * 0.12),
+                    Math.cos(i * 0.4 + offsetAngle) * 0.1
+                ));
+            }
+            const flagellaCurve = new THREE.CatmullRomCurve3(fPoints);
+            const flagellaTubeGeo = new THREE.TubeGeometry(flagellaCurve, 40, 0.035, 6, false);
+            const flagellaMat = new THREE.MeshPhysicalMaterial({ color: 0x0a2235, roughness: 0.3, transmission: 0.5 });
+            const flagellaMesh = new THREE.Mesh(flagellaTubeGeo, flagellaMat);
+            cellBody.add(flagellaMesh);
+            
+            flagellaCurves.push(fPoints);
+            flagellaMeshes.push(flagellaMesh);
+        }
+
+        // 6. Active Hotspots / Target Nodes
+        const interactiveNodes = {};
+        const hotspotMeta = {
+            efflux: { pos: new THREE.Vector3(1.3, 1.1, 0), color: 0x00ffcc, name: "Efflux Pumps" },
+            inactivation: { pos: new THREE.Vector3(-1.3, -0.6, 0.6), color: 0xff0055, name: "Enzyme Clusters" },
+            inhibition: { pos: new THREE.Vector3(0.5, -1.9, 0.8), color: 0x00ffcc, name: "Uptake Porins" },
+            alteration: { pos: new THREE.Vector3(0, 0.2, 0), color: 0xbc70ff, name: "Ribosomes (Targets)" },
+            cellwall: { pos: new THREE.Vector3(-1.3, 1.3, -0.5), color: 0xff0055, name: "Cell Membrane" }
+        };
+
+        const raycastTargets = [];
+
+        Object.keys(hotspotMeta).forEach(key => {
+            const data = hotspotMeta[key];
+            const nodeGeo = new THREE.SphereGeometry(0.18, 16, 16);
+            const nodeMat = new THREE.MeshBasicMaterial({
+                color: data.color,
+                transparent: true,
+                opacity: 0.95
+            });
+            const nodeMesh = new THREE.Mesh(nodeGeo, nodeMat);
+            nodeMesh.position.copy(data.pos);
+            nodeMesh.userData = { id: key };
+            
+            const coreGlow = new THREE.PointLight(data.color, 1.8, 3.5);
+            nodeMesh.add(coreGlow);
+
+            cellBody.add(nodeMesh);
+            interactiveNodes[key] = nodeMesh;
+            raycastTargets.push(nodeMesh);
+        });
+
+        // 7. Volumetric Floating Extracellular Molecules (Antibiotics)
+        const particleCount = 150;
+        const particlePositions = new Float32Array(particleCount * 3);
+        const particleSpeeds = [];
+
+        for(let i = 0; i < particleCount * 3; i += 3) {
+            particlePositions[i] = (Math.random() - 0.5) * 16;
+            particlePositions[i+1] = (Math.random() - 0.5) * 16;
+            particlePositions[i+2] = (Math.random() - 0.5) * 16;
+
+            particleSpeeds.push({
+                x: (Math.random() - 0.5) * 0.02,
+                y: (Math.random() - 0.5) * 0.02,
+                z: (Math.random() - 0.5) * 0.02
+            });
+        }
+
+        const particleGeo = new THREE.BufferGeometry();
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        const particleMat = new THREE.PointsMaterial({
+            color: 0xff0055,
+            size: 0.07,
+            transparent: true,
+            opacity: 0.6
+        });
+        const particleSystem = new THREE.Points(particleGeo, particleMat);
+        scene.add(particleSystem);
+
+        /**
+         * Creating Real-Time Coordinate-Tracking HTML Labels
+         */
+        const anatomyLabelsMeta = [
+            { name: "Peptidoglycan Cell Wall", key: "cellwall", pos: hotspotMeta.cellwall.pos, class: "rose" },
+            { name: "Active Efflux Pump", key: "efflux", pos: hotspotMeta.efflux.pos, class: "cyan" },
+            { name: "Selective Outer Porin", key: "inhibition", pos: hotspotMeta.inhibition.pos, class: "cyan" },
+            { name: "Accessory Plasmid Ring", key: "plasmid", pos: plasmid1.position, class: "cyan" },
+            { name: "Host Chromosome Core", key: "alteration", pos: hotspotMeta.alteration.pos, class: "purple" },
+            { name: "Drug Destroyer Enzymes", key: "inactivation", pos: hotspotMeta.inactivation.pos, class: "rose" }
+        ];
+
+        const domLabelElements = [];
+        anatomyLabelsMeta.forEach((meta) => {
+            const el = document.createElement('div');
+            el.className = `anatomy-label ${meta.class}`;
+            el.innerHTML = `
+                <div class="label-point"></div>
+                <div class="label-text">${meta.name}</div>
+            `;
+            el.addEventListener('click', () => {
+                if (meta.key !== "plasmid") {
+                    triggerMechanismSelect(meta.key);
+                }
+            });
+            labelsContainer.appendChild(el);
+            domLabelElements.push({ element: el, pos: meta.pos });
+        });
+
+        /**
+         * Projecting 3D Vector Spaces to 2D HTML Pixel Coordinate Overlay
+         */
+        const tempVector3 = new THREE.Vector3();
+        function updateSpatialLabels() {
+            domLabelElements.forEach(item => {
+                tempVector3.copy(item.pos);
+                tempVector3.applyMatrix4(cellBody.matrixWorld);
+                tempVector3.project(camera);
+                
+                const x = (tempVector3.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (tempVector3.y * -0.5 + 0.5) * window.innerHeight;
+                
+                if (tempVector3.z > 1) {
+                    item.element.style.display = 'none';
+                } else {
+                    item.element.style.display = 'flex';
+                    item.element.style.left = `${x}px`;
+                    item.element.style.top = `${y}px`;
+                }
+            });
+        }
+
+        /**
+         * Global Animation Render Loop Architecture
+         */
+        const clock = new THREE.Clock();
+        let currentTargetId = null;
+        let isOrbiting = true;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            if(isOrbiting) {
+                cellSystem.rotation.y = time * 0.14;
+                cellSystem.rotation.x = Math.sin(time * 0.25) * 0.05;
+            }
+
+            dnaGroup.rotation.y += 0.008;
+            plasmid1.rotation.z += 0.006;
+            plasmid2.rotation.z -= 0.004;
+
+            Object.values(interactiveNodes).forEach(node => {
+                const pulse = 1.0 + Math.sin(time * 5.5 + node.position.y) * 0.15;
+                node.scale.setScalar(pulse);
+            });
+
+            for (let f = 0; f < flagellumCount; f++) {
+                const mesh = flagellaMeshes[f];
+                const originalPts = flagellaCurves[f];
+                const newPts = [];
+                const offsetAngle = (f / flagellumCount) * Math.PI * 2;
+
+                for (let i = 0; i < originalPts.length; i++) {
+                    const wave = Math.sin(time * 5 - i * 0.25 + offsetAngle) * 0.25;
+                    newPts.push(new THREE.Vector3(
+                        originalPts[i].x + wave,
+                        originalPts[i].y,
+                        originalPts[i].z + Math.cos(time * 5 - i * 0.25) * 0.15
+                    ));
+                }
+
+                mesh.geometry.dispose();
+                const updatedCurve = new THREE.CatmullRomCurve3(newPts);
+                mesh.geometry = new THREE.TubeGeometry(updatedCurve, 40, 0.035, 6, false);
+            }
+
+            const positions = particleSystem.geometry.attributes.position;
+            for(let i = 0; i < particleCount; i++) {
+                let idx = i * 3;
+                let x = positions.getX(i) + particleSpeeds[i].x;
+                let y = positions.getY(i) + particleSpeeds[i].y;
+                let z = positions.getZ(i) + particleSpeeds[i].z;
+
+                if(Math.abs(x) > 9) x = -x;
+                if(Math.abs(y) > 9) y = -y;
+                if(Math.abs(z) > 9) z = -z;
+
+                positions.setXYZ(i, x, y, z);
+            }
+            positions.needsUpdate = true;
+
+            updateSpatialLabels();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+
+        /**
+         * Interaction Handlers: High-Precision Raycasting & Navigation
+         */
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function triggerMechanismSelect(id) {
+            currentTargetId = id;
+            const data = amrDatabase[id];
+            if (!data) return;
+
+            document.querySelectorAll('.pathway-card').forEach(card => {
+                card.classList.remove('active');
+                if (card.dataset.mechanism === id) {
+                    card.classList.add('active');
+                }
+            });
+
+            document.getElementById('panel-title').innerText = data.title;
+            document.getElementById('panel-tag').innerText = data.tag;
+            document.getElementById('panel-description').innerText = data.desc;
+            document.getElementById('stat1-title').innerText = data.stat1Title;
+            document.getElementById('stat1-desc').innerText = data.stat1Desc;
+            document.getElementById('stat2-title').innerText = data.stat2Title;
+            document.getElementById('stat2-desc').innerText = data.stat2Desc;
+            document.getElementById('panel-immune').innerText = data.immune;
+
+            document.getElementById('diagnostic-panel').classList.add('visible');
+
+            isOrbiting = false;
+            
+            const targetNode = interactiveNodes[id];
+            const worldPos = new THREE.Vector3();
+            targetNode.getWorldPosition(worldPos);
+
+            const cameraTargetX = worldPos.x * 1.3 + 0.8;
+            const cameraTargetY = worldPos.y * 1.3 + 0.2;
+            const cameraTargetZ = worldPos.z + 3.8;
+
+            gsap.killTweensOf(camera.position);
+            gsap.to(camera.position, {
+                x: cameraTargetX,
+                y: cameraTargetY,
+                z: cameraTargetZ,
+                duration: 1.4,
+                ease: "power3.out"
+            });
+        }
+
+        window.addEventListener('click', (e) => {
+            if (e.target.closest('.interactive-element') || e.target.closest('.pathway-card') || e.target.closest('.anatomy-label')) {
+                return;
+            }
+
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersections = raycaster.intersectObjects(raycastTargets);
+
+            if (intersections.length > 0) {
+                const selectionId = intersections[0].object.userData.id;
+                triggerMechanismSelect(selectionId);
+            } else {
+                isOrbiting = true;
+                document.getElementById('diagnostic-panel').classList.remove('visible');
+                document.querySelectorAll('.pathway-card').forEach(c => c.classList.remove('active'));
+                
+                gsap.to(camera.position, {
+                    x: 0,
+                    y: 0,
+                    z: 8.5,
+                    duration: 1.3,
+                    ease: "power2.out"
+                });
+            }
+        });
+
+        document.querySelectorAll('.pathway-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const targetMechanism = card.dataset.mechanism;
+                triggerMechanismSelect(targetMechanism);
+            });
+        });
+
+        /**
+         * Authentic Epidemiological Analytics Dashboard Setup (Chart.js implementation)
+         * Data extracted from: The Lancet (GRAM 2019 report) and WHO Projections.
+         */
+        let deathChartInst = null;
+        let pathogenChartInst = null;
+
+        function toggleAnalytics(show) {
+            const modal = document.getElementById('analytics-modal');
+            if (show) {
+                modal.classList.add('active');
+                setTimeout(initializeCharts, 250);
+            } else {
+                modal.classList.remove('active');
+            }
+        }
+
+        function initializeCharts() {
+            if (deathChartInst && pathogenChartInst) return;
+
+            const baseOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: '#cbd5e1',
+                            font: { family: 'Plus Jakarta Sans', size: 10 },
+                            boxWidth: 12
+                        }
+                    },
+                    tooltip: {
+                        backgroundColor: '#0c0f22',
+                        titleFont: { family: 'Space Grotesk' },
+                        bodyFont: { family: 'Plus Jakarta Sans' },
+                        borderColor: 'rgba(0, 255, 204, 0.2)',
+                        borderWidth: 1
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(255,255,255,0.03)' },
+                        ticks: { color: '#64748b', font: { family: 'Plus Jakarta Sans', size: 9 } }
+                    },
+                    y: {
+                        grid: { color: 'rgba(255,255,255,0.03)' },
+                        ticks: { color: '#64748b', font: { family: 'Plus Jakarta Sans', size: 9 } }
+                    }
+                }
+            };
+
+            const ctxDeath = document.getElementById('deathChart').getContext('2d');
+            deathChartInst = new Chart(ctxDeath, {
+                type: 'bar',
+                data: {
+                    labels: ['Cancer (Baseline)', 'AMR Projected (2050)', 'Diarrheal Diseases', 'Diabetes', 'Road Accidents'],
+                    datasets: [{
+                        label: 'Projected Annual Mortality (Millions of People)',
+                        data: [8.2, 10.0, 1.4, 1.5, 1.2],
+                        backgroundColor: [
+                            'rgba(255, 255, 255, 0.08)',
+                            'rgba(255, 0, 85, 0.85)',
+                            'rgba(255, 255, 255, 0.08)',
+                            'rgba(255, 255, 255, 0.08)',
+                            'rgba(255, 255, 255, 0.08)'
+                        ],
+                        borderColor: [
+                            'rgba(255,255,255,0.15)',
+                            '#ff0055',
+                            'rgba(255,255,255,0.15)',
+                            'rgba(255,255,255,0.15)',
+                            'rgba(255,255,255,0.15)'
+                        ],
+                        borderWidth: 1.5,
+                        borderRadius: 8
+                    }]
+                },
+                options: baseOptions
+            });
+
+            const ctxPathogen = document.getElementById('pathogenChart').getContext('2d');
+            pathogenChartInst = new Chart(ctxPathogen, {
+                type: 'line',
+                data: {
+                    labels: ['2014', '2016', '2018', '2020', '2022', '2024'],
+                    datasets: [
+                        {
+                            label: 'MRSA (S. aureus)',
+                            data: [32, 36, 40, 44, 48, 53],
+                            borderColor: '#ff0055',
+                            backgroundColor: 'rgba(255, 0, 85, 0.04)',
+                            tension: 0.25,
+                            fill: true,
+                            pointRadius: 3
+                        },
+                        {
+                            label: '3G Cephalosporin-Resistant E. coli',
+                            data: [39, 44, 48, 54, 61, 68],
+                            borderColor: '#00ffcc',
+                            backgroundColor: 'rgba(0, 255, 204, 0.04)',
+                            tension: 0.25,
+                            fill: true,
+                            pointRadius: 3
+                        }
+                    ]
+                },
+                options: baseOptions
+            });
+        }
+    </script>
+</body>
+</html>
